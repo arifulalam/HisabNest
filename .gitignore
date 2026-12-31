@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+*.db
+*.sqlite
+.env*
+google-services.json
+*.keystore
+*.jks
