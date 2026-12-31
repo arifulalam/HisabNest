@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import AccountForm from './src/AccountForm';
 import * as store from './src/db/store';
 import { formatTaka, parseAmount } from './src/domain/ledger';
 
@@ -15,6 +16,7 @@ function Home() {
   const [money, setMoney] = useState('');
   const [category, setCategory] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', String(e));
   const load = async () => { setAccounts(await store.accounts()); setRows(await store.recent()); };
@@ -57,7 +59,15 @@ function Home() {
           <View style={s.card}>
             <Text style={s.cardSoft}>You have</Text>
             <Text style={s.total}>{formatTaka(total)}</Text>
-            {wallets.map(w => <View key={w.id} style={s.line}><Text style={s.cardSoft}>{w.name}</Text><Text style={s.cardSoft}>{formatTaka(w.balance)}</Text></View>)}
+            {wallets.map(w => (
+              <Pressable key={w.id} onPress={() => setEditing(w)} style={[s.line, { paddingVertical: 6 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardSoft}>{w.name}</Text>
+                  {!!(w.kind || w.number) && <Text style={s.sub}>{[w.kind, w.number && '••' + w.number.slice(-4)].filter(Boolean).join(' · ')}</Text>}
+                </View>
+                <Text style={s.cardSoft}>{formatTaka(w.balance)}</Text>
+              </Pressable>))}
+            <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
           </View>
           <Text style={s.h}>Recent</Text>
         </View>}
@@ -72,6 +82,8 @@ function Home() {
         <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => start('expense')}><Text style={s.h}>− Money out</Text></Pressable>
         <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => start('income')}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
       </View>
+      {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+        onSaved={() => { setEditing(null); load().catch(fail); }} />}
       <Modal visible={!!kind} animationType="slide" transparent onRequestClose={() => setKind(null)}>
         <KeyboardAvoidingView behavior="padding" style={s.shade}>
           <View style={s.sheet}>
@@ -96,6 +108,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.teal, borderRadius: 24, padding: 22, gap: 6 },
   cardSoft: { color: '#D5ECE8' },
   total: { color: '#fff', fontSize: 36, fontWeight: '800', marginBottom: 8 },
+  sub: { color: '#9CC7C0', fontSize: 12 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   h: { fontSize: 17, fontWeight: '700', color: C.ink },
   row: { backgroundColor: '#fff', borderRadius: 16, padding: 16 },

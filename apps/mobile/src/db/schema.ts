@@ -123,3 +123,14 @@ LEFT JOIN (SELECT en.account_id, en.amount_minor FROM entry en
   ON e.account_id = a.id
 GROUP BY a.id;
 `;
+
+export const MIGRATION_2 = `
+CREATE TABLE account_detail (
+  account_id TEXT PRIMARY KEY REFERENCES account(id),
+  provider TEXT NOT NULL DEFAULT '',  -- bank or mobile banking company
+  number TEXT NOT NULL DEFAULT '',    -- account or mobile number
+  kind TEXT NOT NULL DEFAULT ''       -- Savings, DPS, Personal, Agent...
+);
+UPDATE account SET subtype='bank' WHERE class='asset' AND name='Bank';
+UPDATE account SET subtype='mobile' WHERE class='asset' AND name='bKash';
+`;
