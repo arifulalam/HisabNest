@@ -1,10 +1,10 @@
 import * as SQLite from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
-import { post } from '../domain/ledger';
-import { SCHEMA, MIGRATION_2 } from './schema';
+import { post, transfer } from '../domain/ledger';
+import { SCHEMA, MIGRATION_2, RECENT_SQL } from './schema';
 
 export type Account = { id: string; name: string; subtype: string; class: string; balance: number; provider: string | null; number: string | null; kind: string | null; hasOpening: number };
-export type Row = { id: string; type: 'expense' | 'income'; date: string; category: string; account: string; amount: number };
+export type Row = { id: string; type: 'expense' | 'income' | 'transfer'; date: string; category: string; account: string; amount: number };
 const BOOK = 'me';
 let db: SQLite.SQLiteDatabase;
 
@@ -35,11 +35,7 @@ export const accounts = () => db.getAllAsync<Account>(
    FROM account a JOIN account_balance b ON b.account_id=a.id
    LEFT JOIN account_detail d ON d.account_id=a.id ORDER BY a.rowid`);
 
-export const recent = () => db.getAllAsync<Row>(
-  `SELECT t.id,t.type,t.txn_date AS date,c.name AS category,m.name AS account,l.total_minor AS amount
-   FROM txn t JOIN txn_line l ON l.txn_id=t.id JOIN account c ON c.id=l.category_id
-   JOIN entry e ON e.txn_id=t.id AND e.account_id<>c.id JOIN account m ON m.id=e.account_id
-   WHERE t.status='posted' ORDER BY t.occurred_at DESC LIMIT 100`);
+export const recent = () => db.getAllAsync<Row>(RECENT_SQL);
 
 export async function add(type: 'expense' | 'income', moneyId: string, categoryId: string, amount: number) {
   const entries = post(type, moneyId, categoryId, amount);
@@ -73,5 +69,23 @@ export async function saveAccount(a: AccountInput) {
     await tx.runAsync("INSERT INTO txn (id,book_id,type,txn_date,occurred_at) VALUES (?,?,'opening',?,?)", txn, BOOK, now.toLocaleDateString('en-CA'), now.toISOString());
     for (const [account, amount] of [[id, a.opening], [equity, -a.opening]] as const)
       await tx.runAsync('INSERT INTO entry (id,txn_id,account_id,amount_minor) VALUES (?,?,?,?)', randomUUID(), txn, account, amount);
+  });
+}
+
+export async function addTransfer(fromId: string, toId: string, amount: number, fee: number) {
+  const id = randomUUID(), now = new Date();
+  await db.withExclusiveTransactionAsync(async tx => {
+    let feeId = '';
+    if (fee) {
+      feeId = (await tx.getFirstAsync<{ id: string }>("SELECT id FROM account WHERE book_id=? AND class='expense' AND name='Charges'", BOOK))?.id ?? '';
+      if (!feeId) {
+        feeId = randomUUID();
+        await tx.runAsync("INSERT INTO account (id,book_id,name,class,subtype) VALUES (?,?,'Charges','expense','category')", feeId, BOOK);
+      }
+    }
+    await tx.runAsync("INSERT INTO txn (id,book_id,type,txn_date,occurred_at) VALUES (?,?,'transfer',?,?)", id, BOOK, now.toLocaleDateString('en-CA'), now.toISOString());
+    if (fee) await tx.runAsync('INSERT INTO txn_line (id,txn_id,position,total_minor,category_id) VALUES (?,?,0,?,?)', randomUUID(), id, fee, feeId);
+    for (const e of transfer(fromId, toId, amount, fee, feeId))
+      await tx.runAsync('INSERT INTO entry (id,txn_id,account_id,amount_minor) VALUES (?,?,?,?)', randomUUID(), id, e.accountId, e.amountMinor);
   });
 }

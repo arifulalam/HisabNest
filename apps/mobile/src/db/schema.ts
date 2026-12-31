@@ -134,3 +134,18 @@ CREATE TABLE account_detail (
 UPDATE account SET subtype='bank' WHERE class='asset' AND name='Bank';
 UPDATE account SET subtype='mobile' WHERE class='asset' AND name='bKash';
 `;
+
+export const RECENT_SQL = `SELECT t.id,t.type,t.txn_date AS date,c.name AS category,m.name AS account,l.total_minor AS amount,t.occurred_at AS at
+   FROM txn t JOIN txn_line l ON l.txn_id=t.id JOIN account c ON c.id=l.category_id
+   JOIN entry e ON e.txn_id=t.id AND e.account_id<>c.id JOIN account m ON m.id=e.account_id
+   WHERE t.status='posted' AND t.type IN ('expense','income')
+UNION ALL
+SELECT t.id,'transfer',t.txn_date,
+  CASE WHEN f.total_minor IS NULL THEN 'Transfer' ELSE printf('Transfer (charge %.2f)', f.total_minor/100.0) END,
+  s.name || ' → ' || d.name, de.amount_minor, t.occurred_at
+FROM txn t
+JOIN entry se ON se.txn_id=t.id AND se.amount_minor<0 JOIN account s ON s.id=se.account_id
+JOIN entry de ON de.txn_id=t.id AND de.amount_minor>0 JOIN account d ON d.id=de.account_id AND d.class='asset'
+LEFT JOIN txn_line f ON f.txn_id=t.id
+WHERE t.type='transfer' AND t.status='posted'
+ORDER BY at DESC LIMIT 100`;

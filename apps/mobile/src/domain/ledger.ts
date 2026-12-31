@@ -27,3 +27,12 @@ export function formatTaka(minor: number): string {
   const grouped = head ? `${head},${whole.slice(-3)}` : whole;
   return `${minor < 0 ? '−' : ''}৳${grouped}.${String(a % 100).padStart(2, '0')}`;
 }
+
+/** Destination receives the amount; the source also pays any fee, booked as a charge. */
+export function transfer(fromId: string, toId: string, amount: number, fee = 0, feeId = ''): Entry[] {
+  if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(fee) || fee < 0) throw new Error('Invalid amount');
+  if (fromId === toId) throw new Error('Choose two different accounts');
+  if (fee && !feeId) throw new Error('Missing charges category');
+  const entries = [{ accountId: toId, amountMinor: amount }, { accountId: fromId, amountMinor: -(amount + fee) }];
+  return fee ? [...entries, { accountId: feeId, amountMinor: fee }] : entries;
+}

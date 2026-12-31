@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AccountForm from './src/AccountForm';
+import TransferForm from './src/TransferForm';
 import * as store from './src/db/store';
 import { formatTaka, parseAmount } from './src/domain/ledger';
 
@@ -15,6 +16,7 @@ function Home() {
   const [amount, setAmount] = useState('');
   const [money, setMoney] = useState('');
   const [category, setCategory] = useState('');
+  const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
 
@@ -69,13 +71,14 @@ function Home() {
               </Pressable>))}
             <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
           </View>
+          <Pressable onPress={() => setMoving(true)} style={[s.row, { alignItems: 'center' }]}><Text style={[s.h, { color: C.teal }]}>⇄ Move between accounts</Text></Pressable>
           <Text style={s.h}>Recent</Text>
         </View>}
         ListEmptyComponent={<Text style={{ color: C.soft }}>Nothing yet. Tap “Money out” to add your first expense.</Text>}
         renderItem={({ item }) => (
           <Pressable onLongPress={() => remove(item.id)} style={[s.row, s.line]}>
             <View><Text style={s.h}>{item.category}</Text><Text style={{ color: C.soft }}>{item.account} · {item.date}</Text></View>
-            <Text style={[s.h, { color: item.type === 'income' ? C.teal : C.red }]}>{item.type === 'income' ? '+' : '−'}{formatTaka(item.amount)}</Text>
+            <Text style={[s.h, { color: item.type === 'income' ? C.teal : item.type === 'transfer' ? C.ink : C.red }]}>{item.type === 'income' ? '+' : item.type === 'transfer' ? '' : '−'}{formatTaka(item.amount)}</Text>
           </Pressable>)}
       />
       <View style={s.bar}>
@@ -84,6 +87,8 @@ function Home() {
       </View>
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load().catch(fail); }} />}
+      {moving && <TransferForm wallets={wallets} onClose={() => setMoving(false)}
+        onSaved={() => { setMoving(false); load().catch(fail); }} />}
       <Modal visible={!!kind} animationType="slide" transparent onRequestClose={() => setKind(null)}>
         <KeyboardAvoidingView behavior="padding" style={s.shade}>
           <View style={s.sheet}>
