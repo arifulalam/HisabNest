@@ -1,62 +1,38 @@
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import AddCategory from './src/AddCategory';
 import AccountForm from './src/AccountForm';
+import EntryForm from './src/EntryForm';
 import TransferForm from './src/TransferForm';
-import DateStepper, { today } from './src/DateStepper';
 import * as store from './src/db/store';
-import { formatTaka, parseAmount } from './src/domain/ledger';
+import { recent } from './src/db/items';
+import { formatTaka } from './src/domain/ledger';
 
 const C = { teal: '#0F5C55', gold: '#F2B134', bg: '#F4F7F6', ink: '#14201E', soft: '#5B6B68', red: '#B3412E' };
-type Kind = 'expense' | 'income';
 
 function Home() {
   const [accounts, setAccounts] = useState<store.Account[]>([]);
   const [rows, setRows] = useState<store.Row[]>([]);
-  const [kind, setKind] = useState<Kind | null>(null);
-  const [amount, setAmount] = useState('');
-  const [money, setMoney] = useState('');
-  const [category, setCategory] = useState('');
+  const [entry, setEntry] = useState<{ kind: 'expense' | 'income'; row: store.Row | null } | null>(null);
   const [moving, setMoving] = useState<store.Row | 'new' | null>(null);
-  const [date, setDate] = useState(today());
-  const [editId, setEditId] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', String(e));
-  const load = async () => { setAccounts(await store.accounts()); setRows(await store.recent()); };
+  const load = async () => { setAccounts(await store.accounts()); setRows(await recent()); };
   useEffect(() => { store.open().then(load).catch(fail); }, []);
+  const done = () => { setEntry(null); setMoving(null); setEditing(null); load().catch(fail); };
 
   const wallets = accounts.filter(a => a.class === 'asset');
   const total = wallets.reduce((s, a) => s + a.balance, 0);
-  const value = parseAmount(amount);
-  const ready = !!value && !!money && !!category && !busy;
 
-  const start = (k: Kind) => { setKind(k); setEditId(undefined); setDate(today()); setAmount(''); setCategory(''); setMoney(money || wallets[0]?.id || ''); };
   const edit = (r: store.Row) => {
-    if (r.type === 'transfer') return setMoving(r);
-    setKind(r.type); setEditId(r.id); setDate(r.date); setAmount(String(r.amount / 100));
-    setMoney(r.moneyId); setCategory(r.categoryId ?? '');
-  };
-  const save = async () => {
-    if (!ready || !kind) return;
-    setBusy(true);
-    try { await store.add(kind, money, category, value, date, editId); setKind(null); await load(); }
-    catch (e) { fail(e); }
-    finally { setBusy(false); }
+    if (r.type === 'transfer') setMoving(r);
+    else setEntry({ kind: r.type, row: r });
   };
   const remove = (id: string) => Alert.alert('Remove this entry?', 'Balances will be updated.', [
     { text: 'Keep' },
-    { text: 'Remove', style: 'destructive', onPress: () => { setKind(null); store.voidTxn(id).then(load).catch(fail); } },
+    { text: 'Remove', style: 'destructive', onPress: () => { store.voidTxn(id).then(done).catch(fail); } },
   ]);
-
-  const chips = (list: store.Account[], chosen: string, pick: (id: string) => void) => (
-    <View style={s.wrap}>{list.map(a => (
-      <Pressable key={a.id} onPress={() => pick(a.id)} style={[s.chip, chosen === a.id && s.chipOn]}>
-        <Text style={{ color: chosen === a.id ? '#fff' : C.ink }}>{a.name}</Text>
-      </Pressable>))}
-    </View>);
 
   return (
     <SafeAreaView style={s.screen}>
@@ -91,30 +67,13 @@ function Home() {
           </Pressable>)}
       />
       <View style={s.bar}>
-        <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => start('expense')}><Text style={s.h}>− Money out</Text></Pressable>
-        <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => start('income')}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
+        <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => setEntry({ kind: 'expense', row: null })}><Text style={s.h}>− Money out</Text></Pressable>
+        <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => setEntry({ kind: 'income', row: null })}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
       </View>
-      {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
-        onSaved={() => { setEditing(null); load().catch(fail); }} />}
-      {moving && <TransferForm wallets={wallets} row={moving === 'new' ? null : moving} onClose={() => setMoving(null)}
-        onSaved={() => { setMoving(null); load().catch(fail); }} />}
-      <Modal visible={!!kind} animationType="slide" transparent onRequestClose={() => setKind(null)}>
-        <KeyboardAvoidingView behavior="padding" style={s.shade}>
-          <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
-            <Text style={s.h}>{kind === 'income' ? 'Money in' : 'Money out'}</Text>
-            <TextInput autoFocus={!editId} keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.input} />
-            <Text style={{ color: C.soft }}>{kind === 'income' ? 'Into' : 'Paid from'}</Text>
-            {chips(wallets, money, setMoney)}
-            <Text style={{ color: C.soft }}>For</Text>
-            {chips(accounts.filter(a => a.class === kind), category, setCategory)}
-            {!!kind && <AddCategory key={kind} kind={kind} onAdded={id => load().then(() => setCategory(id)).catch(fail)} />}
-            <DateStepper value={date} onChange={setDate} />
-            {!!editId && <Pressable onPress={() => remove(editId)} style={{ alignItems: 'center' }}><Text style={{ color: C.red }}>Remove this entry</Text></Pressable>}
-            <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.h, { color: '#fff' }]}>Save</Text></Pressable>
-            <Pressable onPress={() => setKind(null)} style={{ padding: 12, alignItems: 'center' }}><Text style={{ color: C.soft }}>Cancel</Text></Pressable>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
+      {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={done} />}
+      {moving && <TransferForm wallets={wallets} row={moving === 'new' ? null : moving} onClose={() => setMoving(null)} onSaved={done} />}
+      {entry && <EntryForm kind={entry.kind} row={entry.row} accounts={accounts} onNewCategory={load}
+        onClose={() => setEntry(null)} onSaved={done} onRemove={remove} />}
     </SafeAreaView>
   );
 }
@@ -131,12 +90,5 @@ const s = StyleSheet.create({
   row: { backgroundColor: '#fff', borderRadius: 16, padding: 16 },
   bar: { flexDirection: 'row', gap: 12, padding: 16, paddingBottom: 12 },
   btn: { flex: 1, borderRadius: 16, padding: 18, alignItems: 'center' },
-  shade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
-  sheet: { maxHeight: '90%', flexGrow: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  input: { fontSize: 40, fontWeight: '800', color: C.ink },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99, backgroundColor: C.bg },
-  chipOn: { backgroundColor: C.teal },
-  save: { backgroundColor: C.teal, borderRadius: 16, padding: 16, alignItems: 'center' },
 });
 export default function App() { return <SafeAreaProvider><Home /></SafeAreaProvider>; }
