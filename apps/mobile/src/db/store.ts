@@ -4,7 +4,7 @@ import { post, transfer } from '../domain/ledger';
 import { SCHEMA, MIGRATION_2, RECENT_SQL } from './schema';
 
 export type Account = { id: string; name: string; subtype: string; class: string; balance: number; provider: string | null; number: string | null; kind: string | null; hasOpening: number };
-export type Row = { id: string; type: 'expense' | 'income' | 'transfer'; date: string; category: string; account: string; amount: number };
+export type Row = { id: string; type: 'expense' | 'income' | 'transfer'; date: string; category: string; account: string; amount: number; moneyId: string; categoryId: string | null; toId: string | null; fee: number };
 const BOOK = 'me';
 let db: SQLite.SQLiteDatabase;
 
@@ -37,12 +37,29 @@ export const accounts = () => db.getAllAsync<Account>(
 
 export const recent = () => db.getAllAsync<Row>(RECENT_SQL);
 
-export async function add(type: 'expense' | 'income', moneyId: string, categoryId: string, amount: number) {
+/** New entry, or replace an existing one and keep its old values in the history. */
+async function writeHeader(tx: SQLite.SQLiteDatabase, id: string, type: string, date: string, editing: boolean) {
+  const now = new Date().toISOString();
+  if (!editing) {
+    await tx.runAsync('INSERT INTO txn (id,book_id,type,txn_date,occurred_at) VALUES (?,?,?,?,?)', id, BOOK, type, date, now);
+    return;
+  }
+  const before = {
+    txn: await tx.getFirstAsync('SELECT * FROM txn WHERE id=?', id),
+    lines: await tx.getAllAsync('SELECT * FROM txn_line WHERE txn_id=?', id),
+    entries: await tx.getAllAsync('SELECT * FROM entry WHERE txn_id=?', id),
+  };
+  await tx.runAsync("INSERT INTO audit_event (id,entity,entity_id,action,device_id,at,before_json) VALUES (?,'txn',?,'edit','this-phone',?,?)", randomUUID(), id, now, JSON.stringify(before));
+  await tx.runAsync('DELETE FROM entry WHERE txn_id=?', id);
+  await tx.runAsync('DELETE FROM txn_line WHERE txn_id=?', id);
+  await tx.runAsync('UPDATE txn SET txn_date=?, version=version+1 WHERE id=?', date, id);
+}
+
+export async function add(type: 'expense' | 'income', moneyId: string, categoryId: string, amount: number, date: string, editId?: string) {
   const entries = post(type, moneyId, categoryId, amount);
-  const id = randomUUID(), now = new Date();
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const id = editId ?? randomUUID();
   await db.withExclusiveTransactionAsync(async tx => {
-    await tx.runAsync('INSERT INTO txn (id,book_id,type,txn_date,occurred_at) VALUES (?,?,?,?,?)', id, BOOK, type, day, now.toISOString());
+    await writeHeader(tx, id, type, date, !!editId);
     await tx.runAsync('INSERT INTO txn_line (id,txn_id,position,total_minor,category_id) VALUES (?,?,0,?,?)', randomUUID(), id, amount, categoryId);
     for (const e of entries)
       await tx.runAsync('INSERT INTO entry (id,txn_id,account_id,amount_minor) VALUES (?,?,?,?)', randomUUID(), id, e.accountId, e.amountMinor);
@@ -72,8 +89,8 @@ export async function saveAccount(a: AccountInput) {
   });
 }
 
-export async function addTransfer(fromId: string, toId: string, amount: number, fee: number) {
-  const id = randomUUID(), now = new Date();
+export async function addTransfer(fromId: string, toId: string, amount: number, fee: number, date: string, editId?: string) {
+  const id = editId ?? randomUUID();
   await db.withExclusiveTransactionAsync(async tx => {
     let feeId = '';
     if (fee) {
@@ -83,7 +100,7 @@ export async function addTransfer(fromId: string, toId: string, amount: number, 
         await tx.runAsync("INSERT INTO account (id,book_id,name,class,subtype) VALUES (?,?,'Charges','expense','category')", feeId, BOOK);
       }
     }
-    await tx.runAsync("INSERT INTO txn (id,book_id,type,txn_date,occurred_at) VALUES (?,?,'transfer',?,?)", id, BOOK, now.toLocaleDateString('en-CA'), now.toISOString());
+    await writeHeader(tx, id, 'transfer', date, !!editId);
     if (fee) await tx.runAsync('INSERT INTO txn_line (id,txn_id,position,total_minor,category_id) VALUES (?,?,0,?,?)', randomUUID(), id, fee, feeId);
     for (const e of transfer(fromId, toId, amount, fee, feeId))
       await tx.runAsync('INSERT INTO entry (id,txn_id,account_id,amount_minor) VALUES (?,?,?,?)', randomUUID(), id, e.accountId, e.amountMinor);

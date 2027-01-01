@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AccountForm from './src/AccountForm';
 import TransferForm from './src/TransferForm';
+import DateStepper, { today } from './src/DateStepper';
 import * as store from './src/db/store';
 import { formatTaka, parseAmount } from './src/domain/ledger';
 
@@ -16,7 +17,9 @@ function Home() {
   const [amount, setAmount] = useState('');
   const [money, setMoney] = useState('');
   const [category, setCategory] = useState('');
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState<store.Row | 'new' | null>(null);
+  const [date, setDate] = useState(today());
+  const [editId, setEditId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
 
@@ -29,17 +32,22 @@ function Home() {
   const value = parseAmount(amount);
   const ready = !!value && !!money && !!category && !busy;
 
-  const start = (k: Kind) => { setKind(k); setAmount(''); setCategory(''); setMoney(money || wallets[0]?.id || ''); };
+  const start = (k: Kind) => { setKind(k); setEditId(undefined); setDate(today()); setAmount(''); setCategory(''); setMoney(money || wallets[0]?.id || ''); };
+  const edit = (r: store.Row) => {
+    if (r.type === 'transfer') return setMoving(r);
+    setKind(r.type); setEditId(r.id); setDate(r.date); setAmount(String(r.amount / 100));
+    setMoney(r.moneyId); setCategory(r.categoryId ?? '');
+  };
   const save = async () => {
     if (!ready || !kind) return;
     setBusy(true);
-    try { await store.add(kind, money, category, value); setKind(null); await load(); }
+    try { await store.add(kind, money, category, value, date, editId); setKind(null); await load(); }
     catch (e) { fail(e); }
     finally { setBusy(false); }
   };
   const remove = (id: string) => Alert.alert('Remove this entry?', 'Balances will be updated.', [
     { text: 'Keep' },
-    { text: 'Remove', style: 'destructive', onPress: () => store.voidTxn(id).then(load).catch(fail) },
+    { text: 'Remove', style: 'destructive', onPress: () => { setKind(null); store.voidTxn(id).then(load).catch(fail); } },
   ]);
 
   const chips = (list: store.Account[], chosen: string, pick: (id: string) => void) => (
@@ -71,12 +79,12 @@ function Home() {
               </Pressable>))}
             <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
           </View>
-          <Pressable onPress={() => setMoving(true)} style={[s.row, { alignItems: 'center' }]}><Text style={[s.h, { color: C.teal }]}>⇄ Move between accounts</Text></Pressable>
+          <Pressable onPress={() => setMoving('new')} style={[s.row, { alignItems: 'center' }]}><Text style={[s.h, { color: C.teal }]}>⇄ Move between accounts</Text></Pressable>
           <Text style={s.h}>Recent</Text>
         </View>}
         ListEmptyComponent={<Text style={{ color: C.soft }}>Nothing yet. Tap “Money out” to add your first expense.</Text>}
         renderItem={({ item }) => (
-          <Pressable onLongPress={() => remove(item.id)} style={[s.row, s.line]}>
+          <Pressable onPress={() => edit(item)} onLongPress={() => remove(item.id)} style={[s.row, s.line]}>
             <View><Text style={s.h}>{item.category}</Text><Text style={{ color: C.soft }}>{item.account} · {item.date}</Text></View>
             <Text style={[s.h, { color: item.type === 'income' ? C.teal : item.type === 'transfer' ? C.ink : C.red }]}>{item.type === 'income' ? '+' : item.type === 'transfer' ? '' : '−'}{formatTaka(item.amount)}</Text>
           </Pressable>)}
@@ -87,20 +95,22 @@ function Home() {
       </View>
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load().catch(fail); }} />}
-      {moving && <TransferForm wallets={wallets} onClose={() => setMoving(false)}
-        onSaved={() => { setMoving(false); load().catch(fail); }} />}
+      {moving && <TransferForm wallets={wallets} row={moving === 'new' ? null : moving} onClose={() => setMoving(null)}
+        onSaved={() => { setMoving(null); load().catch(fail); }} />}
       <Modal visible={!!kind} animationType="slide" transparent onRequestClose={() => setKind(null)}>
         <KeyboardAvoidingView behavior="padding" style={s.shade}>
-          <View style={s.sheet}>
+          <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
             <Text style={s.h}>{kind === 'income' ? 'Money in' : 'Money out'}</Text>
-            <TextInput autoFocus keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.input} />
+            <TextInput autoFocus={!editId} keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.input} />
             <Text style={{ color: C.soft }}>{kind === 'income' ? 'Into' : 'Paid from'}</Text>
             {chips(wallets, money, setMoney)}
             <Text style={{ color: C.soft }}>For</Text>
             {chips(accounts.filter(a => a.class === kind), category, setCategory)}
+            <DateStepper value={date} onChange={setDate} />
+            {!!editId && <Pressable onPress={() => remove(editId)} style={{ alignItems: 'center' }}><Text style={{ color: C.red }}>Remove this entry</Text></Pressable>}
             <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.h, { color: '#fff' }]}>Save</Text></Pressable>
             <Pressable onPress={() => setKind(null)} style={{ padding: 12, alignItems: 'center' }}><Text style={{ color: C.soft }}>Cancel</Text></Pressable>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -120,7 +130,7 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', gap: 12, padding: 16, paddingBottom: 12 },
   btn: { flex: 1, borderRadius: 16, padding: 18, alignItems: 'center' },
   shade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 12 },
+  sheet: { maxHeight: '90%', flexGrow: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   input: { fontSize: 40, fontWeight: '800', color: C.ink },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 99, backgroundColor: C.bg },

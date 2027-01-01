@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import DateStepper, { today } from './DateStepper';
 import * as store from './db/store';
 import { parseAmount } from './domain/ledger';
 
-export default function TransferForm({ wallets, onClose, onSaved }: { wallets: store.Account[]; onClose: () => void; onSaved: () => void }) {
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [amount, setAmount] = useState('');
-  const [fee, setFee] = useState('');
+export default function TransferForm({ wallets, row, onClose, onSaved }: { row: store.Row | null; wallets: store.Account[]; onClose: () => void; onSaved: () => void }) {
+  const [from, setFrom] = useState(row?.moneyId ?? '');
+  const [to, setTo] = useState(row?.toId ?? '');
+  const [amount, setAmount] = useState(row ? String(row.amount / 100) : '');
+  const [fee, setFee] = useState(row?.fee ? String(row.fee / 100) : '');
+  const [date, setDate] = useState(row?.date ?? today());
   const [busy, setBusy] = useState(false);
   const value = parseAmount(amount);
   const charge = parseAmount(fee) ?? 0;
@@ -17,7 +19,7 @@ export default function TransferForm({ wallets, onClose, onSaved }: { wallets: s
   const save = async () => {
     if (!ready) return;
     setBusy(true);
-    try { await store.addTransfer(from, to, value, charge); onSaved(); }
+    try { await store.addTransfer(from, to, value, charge, date, row?.id); onSaved(); }
     catch (e) { setBusy(false); Alert.alert('Could not save', String(e)); }
   };
   const chips = (chosen: string, pick: (id: string) => void) => (
@@ -31,8 +33,8 @@ export default function TransferForm({ wallets, onClose, onSaved }: { wallets: s
     <Modal animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={s.shade}>
         <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
-          <Text style={s.title}>Move money</Text>
-          <TextInput autoFocus keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.big} />
+          <Text style={s.title}>{row ? 'Edit transfer' : 'Move money'}</Text>
+          <TextInput autoFocus={!row} keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.big} />
           <Text style={s.label}>From</Text>
           {chips(from, setFrom)}
           <Text style={s.label}>To</Text>
@@ -40,6 +42,7 @@ export default function TransferForm({ wallets, onClose, onSaved }: { wallets: s
           {!!from && from === to && <Text style={{ color: '#B3412E' }}>Choose two different accounts</Text>}
           <Text style={s.label}>Charge (optional, e.g. cash-out fee)</Text>
           <TextInput keyboardType="decimal-pad" value={fee} onChangeText={setFee} style={s.input} />
+          <DateStepper value={date} onChange={setDate} />
           <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.title, { color: '#fff' }]}>Save</Text></Pressable>
           <Pressable onPress={onClose} style={{ padding: 10, alignItems: 'center' }}><Text style={s.label}>Cancel</Text></Pressable>
         </ScrollView>
