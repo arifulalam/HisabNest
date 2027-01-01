@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import AddCategory from './src/AddCategory';
 import AccountForm from './src/AccountForm';
 import TransferForm from './src/TransferForm';
 import DateStepper, { today } from './src/DateStepper';
@@ -106,6 +107,7 @@ function Home() {
             {chips(wallets, money, setMoney)}
             <Text style={{ color: C.soft }}>For</Text>
             {chips(accounts.filter(a => a.class === kind), category, setCategory)}
+            {!!kind && <AddCategory key={kind} kind={kind} onAdded={id => load().then(() => setCategory(id)).catch(fail)} />}
             <DateStepper value={date} onChange={setDate} />
             {!!editId && <Pressable onPress={() => remove(editId)} style={{ alignItems: 'center' }}><Text style={{ color: C.red }}>Remove this entry</Text></Pressable>}
             <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.h, { color: '#fff' }]}>Save</Text></Pressable>
