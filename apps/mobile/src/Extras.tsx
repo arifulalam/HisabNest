@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
+import Backup from './Backup';
 import Loans from './Loans';
 import Reports from './Reports';
 import * as store from './db/store';
@@ -14,6 +15,7 @@ export default function Extras({ wallets, onChanged }: { wallets: store.Account[
     {open && <>
       <Loans wallets={wallets} onChanged={onChanged} />
       <Reports />
+      <Backup onChanged={onChanged} />
     </>}
   </>);
 }
