@@ -3,7 +3,7 @@ import { Alert, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from 'r
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AccountForm from './src/AccountForm';
 import EntryForm from './src/EntryForm';
-import Loans from './src/Loans';
+import Extras from './src/Extras';
 import TransferForm from './src/TransferForm';
 import * as store from './src/db/store';
 import { recent } from './src/db/items';
@@ -58,7 +58,7 @@ function Home() {
             <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
           </View>
           <Pressable onPress={() => setMoving('new')} style={[s.row, { alignItems: 'center' }]}><Text style={[s.h, { color: C.teal }]}>⇄ Move between accounts</Text></Pressable>
-          <Loans wallets={wallets} onChanged={load} />
+          <Extras wallets={wallets} onChanged={load} />
           <Text style={s.h}>Recent</Text>
         </View>}
         ListEmptyComponent={<Text style={{ color: C.soft }}>Nothing yet. Tap “Money out” to add your first expense.</Text>}
