@@ -1,5 +1,5 @@
 import { RefObject } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import AccountCards from './AccountCards';
 import * as store from './db/store';
 import { formatTaka } from './domain/ledger';
@@ -33,7 +33,10 @@ export default function HomeScreen({ accounts, rows, listRef, onAccount, onEdit,
       keyExtractor={r => r.id}
       contentContainerStyle={{ padding: 20, gap: 10 }}
       ListHeaderComponent={<View style={{ gap: 14 }}>
-        <Text style={s.brand}>HisabNest</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Image source={require('../assets/icon.png')} style={{ width: 40, height: 40, borderRadius: 10 }} />
+          <Text style={s.brand}>HisabNest</Text>
+        </View>
         <View style={s.total}>
           <Text style={{ color: '#D5ECE8' }}>Total balance</Text>
           <Text style={s.totalText}>{formatTaka(total)}</Text>

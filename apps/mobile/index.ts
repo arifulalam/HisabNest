@@ -3,6 +3,7 @@ import { createElement } from 'react';
 
 import App from './App';
 import { LockGate } from './src/Lock';
+import Splash from './src/Splash';
 
-// The lock wraps the whole app, so nothing is shown before unlocking.
-registerRootComponent(() => createElement(LockGate, null, createElement(App)));
+// Splash first, then the lock, so nothing private is shown before unlocking.
+registerRootComponent(() => createElement(Splash, null, createElement(LockGate, null, createElement(App))));
