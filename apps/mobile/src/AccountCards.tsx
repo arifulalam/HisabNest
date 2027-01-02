@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { ComponentRef, useRef, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as store from './db/store';
 import { formatTaka } from './domain/ledger';
@@ -12,7 +12,7 @@ const LOOK: Record<string, { label: string; colour: string }> = {
 /** One card per account, swiped sideways. After the last card comes the first again. */
 export default function AccountCards({ accounts, onOpen }: { accounts: store.Account[]; onOpen: (a: store.Account) => void }) {
   const width = useWindowDimensions().width - 40;
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [index, setIndex] = useState(0);
   const count = accounts.length;
   const loop = count > 1;
