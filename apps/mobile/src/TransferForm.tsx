@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import AccountDropdown from './AccountDropdown';
 import DateStepper, { today } from './DateStepper';
 import * as store from './db/store';
 import { parseAmount } from './domain/ledger';
@@ -22,12 +23,6 @@ export default function TransferForm({ wallets, row, onClose, onSaved }: { row: 
     try { await store.addTransfer(from, to, value, charge, date, row?.id); onSaved(); }
     catch (e) { setBusy(false); Alert.alert('Could not save', String(e)); }
   };
-  const chips = (chosen: string, pick: (id: string) => void) => (
-    <View style={s.wrap}>{wallets.map(a => (
-      <Pressable key={a.id} onPress={() => pick(a.id)} style={[s.chip, chosen === a.id && s.on]}>
-        <Text style={{ color: chosen === a.id ? '#fff' : '#14201E' }}>{a.name}</Text>
-      </Pressable>))}
-    </View>);
 
   return (
     <Modal animationType="slide" transparent onRequestClose={onClose}>
@@ -35,10 +30,8 @@ export default function TransferForm({ wallets, row, onClose, onSaved }: { row: 
         <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
           <Text style={s.title}>{row ? 'Edit transfer' : 'Move money'}</Text>
           <TextInput autoFocus={!row} keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.big} />
-          <Text style={s.label}>From</Text>
-          {chips(from, setFrom)}
-          <Text style={s.label}>To</Text>
-          {chips(to, setTo)}
+          <AccountDropdown label="From" accounts={wallets} value={from} onChange={setFrom} />
+          <AccountDropdown label="To" accounts={wallets} value={to} onChange={setTo} />
           {!!from && from === to && <Text style={{ color: '#B3412E' }}>Choose two different accounts</Text>}
           <Text style={s.label}>Charge (optional, e.g. cash-out fee)</Text>
           <TextInput keyboardType="decimal-pad" value={fee} onChangeText={setFee} style={s.input} />
@@ -58,8 +51,5 @@ const s = StyleSheet.create({
   big: { fontSize: 40, fontWeight: '800', color: '#14201E' },
   label: { color: '#5B6B68' },
   input: { backgroundColor: '#F4F7F6', borderRadius: 12, padding: 14, fontSize: 17, color: '#14201E' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 99, backgroundColor: '#F4F7F6' },
-  on: { backgroundColor: '#0F5C55' },
   save: { backgroundColor: '#0F5C55', borderRadius: 16, padding: 16, alignItems: 'center' },
 });
