@@ -13,7 +13,7 @@ import { formatTaka } from './src/domain/ledger';
 
 const C = { teal: '#0F5C55', gold: '#F2B134', bg: '#F4F7F6', ink: '#14201E', soft: '#5B6B68', red: '#B3412E' };
 type Kind = 'expense' | 'income';
-type Place = 'home' | 'transfer' | 'menu' | Kind;
+type Place = 'home' | 'transfer' | 'search' | 'menu' | Kind;
 
 function Home() {
   const [accounts, setAccounts] = useState<store.Account[]>([]);
@@ -66,6 +66,7 @@ function Home() {
         {place === 'transfer' ? <TransferForm key={opened?.id ?? 'new'} wallets={wallets} row={opened} onBack={() => go('home')} onSaved={done} onDirty={setDirty} />
           : place === 'expense' || place === 'income' ? <EntryForm key={opened?.id ?? place} kind={place} row={opened} accounts={accounts} onNewCategory={load}
             onBack={() => go('home')} onSaved={done} onRemove={remove} onDirty={setDirty} />
+          : place === 'search' ? <Search onBack={() => go('home')} />
           : place === 'menu' ? <Extras wallets={wallets} onChanged={load} onBack={() => go('home')} />
           : <>
             <FlatList
@@ -106,7 +107,7 @@ function Home() {
       <View style={s.nav}>
         <Tab icon="🏠" label="Home" active={place === 'home'} onPress={() => place === 'home' ? list.current?.scrollToOffset({ offset: 0 }) : go('home')} />
         <Tab icon="⇄" label="Transfer" active={place === 'transfer'} onPress={() => tab('transfer')} />
-        <Search />
+        <Tab icon="🔍" label="Search" active={place === 'search'} onPress={() => tab('search')} />
         <Tab icon="☰" label="Menu" active={place === 'menu'} onPress={() => tab('menu')} />
       </View>
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={done} />}
