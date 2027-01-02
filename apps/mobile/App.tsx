@@ -13,14 +13,14 @@ import { formatTaka } from './src/domain/ledger';
 
 const C = { teal: '#0F5C55', gold: '#F2B134', bg: '#F4F7F6', ink: '#14201E', soft: '#5B6B68', red: '#B3412E' };
 type Kind = 'expense' | 'income';
-type Place = 'home' | 'transfer' | 'search' | 'menu' | Kind;
+type Place = 'home' | 'transfer' | 'search' | 'menu' | 'account' | Kind;
 
 function Home() {
   const [accounts, setAccounts] = useState<store.Account[]>([]);
   const [rows, setRows] = useState<store.Row[]>([]);
   const [place, setPlace] = useState<Place>('home');
   const [opened, setOpened] = useState<store.Row | null>(null); // the entry being edited
-  const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
+  const [account, setAccount] = useState<store.Account | null>(null); // the account being edited
   const list = useRef<FlatList<store.Row>>(null);
   const dirty = useRef(false); // true while the open screen has unsaved changes
 
@@ -47,12 +47,13 @@ function Home() {
     });
     return () => sub.remove();
   }, [place]);
-  const done = () => { setEditing(null); show('home'); load().catch(fail); };
+  const done = () => { show('home'); load().catch(fail); };
   const setDirty = (d: boolean) => { dirty.current = d; };
 
   const wallets = accounts.filter(a => a.class === 'asset');
   const total = wallets.reduce((s, a) => s + a.balance, 0);
 
+  const openAccount = (a: store.Account | null) => { setAccount(a); go('account'); };
   const edit = (r: store.Row) => go(r.type, r);
   const remove = (id: string) => Alert.alert('Remove this entry?', 'Balances will be updated.', [
     { text: 'Keep' },
@@ -66,6 +67,7 @@ function Home() {
         {place === 'transfer' ? <TransferForm key={opened?.id ?? 'new'} wallets={wallets} row={opened} onBack={() => go('home')} onSaved={done} onDirty={setDirty} />
           : place === 'expense' || place === 'income' ? <EntryForm key={opened?.id ?? place} kind={place} row={opened} accounts={accounts} onNewCategory={load}
             onBack={() => go('home')} onSaved={done} onRemove={remove} onDirty={setDirty} />
+          : place === 'account' ? <AccountForm key={account?.id ?? 'new'} account={account} onBack={() => go('home')} onSaved={done} onDirty={setDirty} />
           : place === 'search' ? <Search onBack={() => go('home')} />
           : place === 'menu' ? <Extras wallets={wallets} onChanged={load} onBack={() => go('home')} />
           : <>
@@ -80,14 +82,14 @@ function Home() {
                   <Text style={s.cardSoft}>You have</Text>
                   <Text style={s.total}>{formatTaka(total)}</Text>
                   {wallets.map(w => (
-                    <Pressable key={w.id} onPress={() => setEditing(w)} style={[s.line, { paddingVertical: 6 }]}>
+                    <Pressable key={w.id} onPress={() => openAccount(w)} style={[s.line, { paddingVertical: 6 }]}>
                       <View style={{ flex: 1 }}>
                         <Text style={s.cardSoft}>{w.name}</Text>
                         {!!(w.kind || w.number) && <Text style={s.sub}>{[w.kind, w.number && '••' + w.number.slice(-4)].filter(Boolean).join(' · ')}</Text>}
                       </View>
                       <Text style={s.cardSoft}>{formatTaka(w.balance)}</Text>
                     </Pressable>))}
-                  <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
+                  <Pressable onPress={() => openAccount(null)} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
                 </View>
                 <Text style={s.h}>Recent</Text>
               </View>}
@@ -110,7 +112,6 @@ function Home() {
         <Tab icon="🔍" label="Search" active={place === 'search'} onPress={() => tab('search')} />
         <Tab icon="☰" label="Menu" active={place === 'menu'} onPress={() => tab('menu')} />
       </View>
-      {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={done} />}
     </SafeAreaView>
   );
 }

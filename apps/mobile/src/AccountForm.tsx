@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Screen from './Screen';
 import * as store from './db/store';
 import { parseAmount } from './domain/ledger';
 
@@ -8,7 +9,9 @@ const BANK_KINDS = ['Savings', 'Current', 'Salary', 'DPS', 'Fixed deposit', 'Oth
 const MOBILE_KINDS = ['Personal', 'Merchant', 'Agent', 'Other'];
 const PROVIDERS = ['bKash', 'Nagad', 'Rocket', 'Upay', 'Other'];
 
-export default function AccountForm({ account, onClose, onSaved }: { account: store.Account | null; onClose: () => void; onSaved: () => void }) {
+type Props = { account: store.Account | null; onBack: () => void; onSaved: () => void; onDirty: (dirty: boolean) => void };
+
+export default function AccountForm({ account, onBack, onSaved, onDirty }: Props) {
   const known = PROVIDERS.slice(0, -1);
   const [type, setType] = useState(account?.subtype ?? 'bank');
   const [name, setName] = useState(account?.name ?? '');
@@ -18,6 +21,11 @@ export default function AccountForm({ account, onClose, onSaved }: { account: st
   const [kind, setKind] = useState(account?.kind ?? '');
   const [opening, setOpening] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Unsaved changes: compare with how the screen looked when it opened.
+  const now = JSON.stringify([type, name, provider, number, kind, opening]);
+  const [first] = useState(now);
+  useEffect(() => { onDirty(now !== first); }, [now]);
 
   const save = async () => {
     const cash = type === 'cash';
@@ -49,40 +57,32 @@ export default function AccountForm({ account, onClose, onSaved }: { account: st
     </View>);
 
   return (
-    <Modal animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={s.shade}>
-        <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
-          <Text style={s.title}>{account ? 'Edit account' : 'Add account'}</Text>
-          {!account && chips(TYPES, type, v => { setType(v); setProvider(''); setKind(''); setOther(false); })}
-          {type === 'bank' && field('Bank name', provider, setProvider)}
-          {type === 'mobile' && <>
-            <Text style={s.label}>Provider</Text>
-            {chips(same(PROVIDERS), other ? 'Other' : provider, v => { setOther(v === 'Other'); setProvider(v === 'Other' ? '' : v); })}
-            {other && field('Provider name', provider, setProvider)}
-          </>}
-          {type !== 'cash' && <>
-            {field(type === 'bank' ? 'Account number' : 'Mobile number', number, setNumber, true)}
-            <Text style={s.label}>Account type</Text>
-            {chips(same(type === 'bank' ? BANK_KINDS : MOBILE_KINDS), kind, setKind)}
-          </>}
-          {field(type === 'cash' ? 'Name (e.g. Shop drawer)' : 'Nickname (optional)', name, setName)}
-          {!account?.hasOpening && field(account ? 'Balance before your first entry (optional)' : 'Money in it now (optional)', opening, setOpening, true)}
-          <Pressable disabled={busy} onPress={save} style={[s.save, busy && { opacity: 0.4 }]}><Text style={[s.title, { color: '#fff' }]}>Save</Text></Pressable>
-          <Pressable onPress={onClose} style={{ padding: 10, alignItems: 'center' }}><Text style={s.label}>Cancel</Text></Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Screen title={account ? 'Edit account' : 'Add account'} onBack={onBack}>
+      {!account && chips(TYPES, type, v => { setType(v); setProvider(''); setKind(''); setOther(false); })}
+      {type === 'bank' && field('Bank name', provider, setProvider)}
+      {type === 'mobile' && <>
+        <Text style={s.label}>Provider</Text>
+        {chips(same(PROVIDERS), other ? 'Other' : provider, v => { setOther(v === 'Other'); setProvider(v === 'Other' ? '' : v); })}
+        {other && field('Provider name', provider, setProvider)}
+      </>}
+      {type !== 'cash' && <>
+        {field(type === 'bank' ? 'Account number' : 'Mobile number', number, setNumber, true)}
+        <Text style={s.label}>Account type</Text>
+        {chips(same(type === 'bank' ? BANK_KINDS : MOBILE_KINDS), kind, setKind)}
+      </>}
+      {field(type === 'cash' ? 'Name (e.g. Shop drawer)' : 'Nickname (optional)', name, setName)}
+      {!account?.hasOpening && field(account ? 'Balance before your first entry (optional)' : 'Money in it now (optional)', opening, setOpening, true)}
+      <Pressable disabled={busy} onPress={save} style={[s.save, busy && { opacity: 0.4 }]}><Text style={s.saveText}>Save</Text></Pressable>
+    </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  shade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
-  sheet: { maxHeight: '90%', flexGrow: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  title: { fontSize: 18, fontWeight: '700', color: '#14201E' },
   label: { color: '#5B6B68', marginBottom: 4 },
   input: { backgroundColor: '#F4F7F6', borderRadius: 12, padding: 14, fontSize: 17, color: '#14201E' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 99, backgroundColor: '#F4F7F6' },
   on: { backgroundColor: '#0F5C55' },
   save: { backgroundColor: '#0F5C55', borderRadius: 16, padding: 16, alignItems: 'center' },
+  saveText: { fontSize: 18, fontWeight: '700', color: '#fff' },
 });
