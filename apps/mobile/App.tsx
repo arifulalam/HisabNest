@@ -9,6 +9,7 @@ import Search from './src/Search';
 import Tab from './src/Tab';
 import TransferForm from './src/TransferForm';
 import * as store from './src/db/store';
+import { hiddenAccounts } from './src/db/accounts';
 import { recent } from './src/db/items';
 
 type Kind = 'expense' | 'income';
@@ -24,7 +25,11 @@ function Main() {
   const dirty = useRef(false); // true while the open screen has unsaved changes
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', String(e));
-  const load = async () => { setAccounts(await store.accounts()); setRows(await recent()); };
+  const load = async () => {
+    const gone = (await hiddenAccounts()).map(a => a.id);
+    setAccounts((await store.accounts()).filter(a => !gone.includes(a.id)));
+    setRows(await recent());
+  };
   useEffect(() => { store.open().then(load).catch(fail); }, []);
 
   const show = (next: Place, row: store.Row | null = null) => { dirty.current = false; setOpened(row); setPlace(next); };
