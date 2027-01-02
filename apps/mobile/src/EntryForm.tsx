@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import AccountDropdown from './AccountDropdown';
 import AddCategory from './AddCategory';
 import DateStepper, { today } from './DateStepper';
 import * as store from './db/store';
@@ -43,6 +44,8 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
     start().catch(e => Alert.alert('Could not load the entry', String(e)));
   }, []);
 
+  // Items are for purchases. Older income entries that already have items can still be edited.
+  const canItemize = kind === 'expense' || items.length > 0;
   const total = items.length ? itemsTotal(items) : parseAmount(amount);
   const pending = !!(name.trim() || qty.trim() || price.trim());
   const ready = !!total && !!money && !!category && !pending && !busy;
@@ -65,13 +68,6 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
     catch (e) { setBusy(false); Alert.alert('Could not save', String(e)); }
   };
 
-  const chips = (list: store.Account[], chosen: string, pick: (id: string) => void) => (
-    <View style={s.wrap}>{list.map(a => (
-      <Pressable key={a.id} onPress={() => pick(a.id)} style={[s.chip, chosen === a.id && s.on]}>
-        <Text style={{ color: chosen === a.id ? '#fff' : '#14201E' }}>{a.name}</Text>
-      </Pressable>))}
-    </View>);
-
   return (
     <Modal animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={s.shade}>
@@ -87,7 +83,7 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
               <Text style={{ color: '#14201E' }}>{formatTaka(item.total)}</Text>
               <Pressable onPress={() => setItems(items.filter((_, i) => i !== index))} style={{ paddingLeft: 16 }}><Text style={s.red}>✕</Text></Pressable>
             </View>))}
-          {itemizing ? <View style={{ gap: 8 }}>
+          {!canItemize ? null : itemizing ? <View style={{ gap: 8 }}>
             <TextInput placeholder="Item (e.g. Potato)" value={name} onChangeText={setName} style={s.input} />
             <View style={s.line}>
               <TextInput placeholder="Qty" keyboardType="decimal-pad" value={qty} onChangeText={setQty} style={[s.input, { flex: 1 }]} />
@@ -97,10 +93,13 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
             <Pressable onPress={addItem}><Text style={s.link}>+ Add item</Text></Pressable>
           </View> : <Pressable onPress={() => setItemizing(true)}><Text style={s.link}>+ Add items (optional)</Text></Pressable>}
 
-          <Text style={s.label}>{kind === 'income' ? 'Into' : 'Paid from'}</Text>
-          {chips(wallets, money, setMoney)}
+          <AccountDropdown label={kind === 'income' ? 'Money into' : 'Paid from'} accounts={wallets} value={money} onChange={setMoney} />
           <Text style={s.label}>For</Text>
-          {chips(accounts.filter(a => a.class === kind), category, setCategory)}
+          <View style={s.wrap}>{accounts.filter(a => a.class === kind).map(a => (
+            <Pressable key={a.id} onPress={() => setCategory(a.id)} style={[s.chip, category === a.id && s.on]}>
+              <Text style={{ color: category === a.id ? '#fff' : '#14201E' }}>{a.name}</Text>
+            </Pressable>))}
+          </View>
           <AddCategory kind={kind} onAdded={id => onNewCategory().then(() => setCategory(id))} />
           <DateStepper value={date} onChange={setDate} />
           <TextInput placeholder="Tags (optional): Eid, Office trip" value={tags} onChangeText={setTags} style={s.input} />
