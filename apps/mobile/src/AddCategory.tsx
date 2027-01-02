@@ -3,11 +3,14 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 
-/** Adds a category, or returns the existing one with the same name. */
+/** Adds a category, or brings back the existing one with the same name. */
 async function saveCategory(kind: string, name: string) {
   const db = await SQLite.openDatabaseAsync('hisabnest.db');
   const found = await db.getFirstAsync<{ id: string }>('SELECT id FROM account WHERE class=? AND lower(name)=lower(?)', kind, name);
-  if (found) return found.id;
+  if (found) {
+    await db.runAsync('UPDATE account SET archived=0 WHERE id=?', found.id);
+    return found.id;
+  }
   const id = randomUUID();
   await db.runAsync("INSERT INTO account (id,book_id,name,class,subtype) VALUES (?,'me',?,?,'category')", id, name, kind);
   return id;

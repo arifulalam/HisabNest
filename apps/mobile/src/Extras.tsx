@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text } from 'react-native';
 import Backup from './Backup';
 import Budgets from './Budgets';
+import Categories from './Categories';
 import Loans from './Loans';
 import { LockToggle } from './Lock';
 import Reports from './Reports';
@@ -10,7 +11,7 @@ import Statement from './Statement';
 import * as store from './db/store';
 import { leave } from './guard';
 
-type Page = 'menu' | 'statement' | 'loans' | 'reports' | 'budgets';
+type Page = 'menu' | 'statement' | 'loans' | 'reports' | 'budgets' | 'categories';
 
 /** The menu screen and the screens opened from it. New tools are added here. */
 export default function Extras({ wallets, onChanged, onBack }: { wallets: store.Account[]; onChanged: () => Promise<void>; onBack: () => void }) {
@@ -27,6 +28,7 @@ export default function Extras({ wallets, onChanged, onBack }: { wallets: store.
   if (page === 'loans') return <Loans wallets={wallets} onChanged={onChanged} onBack={back} />;
   if (page === 'reports') return <Reports onBack={back} />;
   if (page === 'budgets') return <Budgets onBack={back} />;
+  if (page === 'categories') return <Categories onBack={back} onChanged={onChanged} />;
 
   const link = (to: Page, label: string) => (
     <Pressable onPress={() => setPage(to)} style={{ backgroundColor: '#F4F7F6', borderRadius: 16, padding: 16, alignItems: 'center' }}>
@@ -38,6 +40,7 @@ export default function Extras({ wallets, onChanged, onBack }: { wallets: store.
       {link('loans', '🤝 Lend and borrow')}
       {link('reports', '📊 Monthly report')}
       {link('budgets', '🎯 Budgets')}
+      {link('categories', '🗂️ Categories')}
       <Backup onChanged={onChanged} />
       <LockToggle />
     </Screen>);

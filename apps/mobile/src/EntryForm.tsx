@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as SQLite from 'expo-sqlite';
 import AccountDropdown from './AccountDropdown';
 import AddCategory from './AddCategory';
 import DateStepper, { today } from './DateStepper';
@@ -11,6 +12,11 @@ import { formatTaka, parseAmount } from './domain/ledger';
 import { parseTags } from './domain/tags';
 
 const UNITS = ['kg', 'g', 'litre', 'pcs', 'dozen', 'bottle', 'can', 'packet'];
+
+async function hiddenCategories() {
+  const db = await SQLite.openDatabaseAsync('hisabnest.db');
+  return (await db.getAllAsync<{ id: string }>('SELECT id FROM account WHERE archived=1')).map(a => a.id);
+}
 
 type Props = {
   kind: 'expense' | 'income'; row: store.Row | null; accounts: store.Account[];
@@ -32,10 +38,12 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onBack, 
   const [price, setPrice] = useState('');
   const [tags, setTags] = useState('');
   const [known, setKnown] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
   const [busy, setBusy] = useState(!!row);
 
   useEffect(() => {
     const start = async () => {
+      setHidden(await hiddenCategories());
       const t = await loadTags(row?.id);
       setKnown(t.all);
       if (!row) return;
@@ -102,12 +110,12 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onBack, 
 
       <AccountDropdown label={kind === 'income' ? 'Money into' : 'Paid from'} accounts={wallets} value={money} onChange={setMoney} />
       <Text style={s.label}>For</Text>
-      <View style={s.wrap}>{accounts.filter(a => a.class === kind).map(a => (
+      <View style={s.wrap}>{accounts.filter(a => a.class === kind && (a.id === category || !hidden.includes(a.id))).map(a => (
         <Pressable key={a.id} onPress={() => setCategory(a.id)} style={[s.chip, category === a.id && s.on]}>
           <Text style={{ color: category === a.id ? '#fff' : '#14201E' }}>{a.name}</Text>
         </Pressable>))}
       </View>
-      <AddCategory kind={kind} onAdded={id => onNewCategory().then(() => setCategory(id))} />
+      <AddCategory kind={kind} onAdded={id => { setHidden(h => h.filter(x => x !== id)); onNewCategory().then(() => setCategory(id)); }} />
       <DateStepper value={date} onChange={setDate} />
       <TextInput placeholder="Tags (optional): Eid, Office trip" value={tags} onChangeText={setTags} style={s.input} />
       {known.length > 0 && <View style={s.wrap}>{known.map(tag => (
