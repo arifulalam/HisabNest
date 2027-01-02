@@ -1,17 +1,25 @@
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import AccountDropdown from './AccountDropdown';
 import DateStepper, { today } from './DateStepper';
+import Screen from './Screen';
 import * as store from './db/store';
 import { parseAmount } from './domain/ledger';
 
-export default function TransferForm({ wallets, row, onClose, onSaved }: { row: store.Row | null; wallets: store.Account[]; onClose: () => void; onSaved: () => void }) {
-  const [from, setFrom] = useState(row?.moneyId ?? '');
-  const [to, setTo] = useState(row?.toId ?? '');
-  const [amount, setAmount] = useState(row ? String(row.amount / 100) : '');
-  const [fee, setFee] = useState(row?.fee ? String(row.fee / 100) : '');
-  const [date, setDate] = useState(row?.date ?? today());
+type Props = { row: store.Row | null; wallets: store.Account[]; onBack: () => void; onSaved: () => void; onDirty: (dirty: boolean) => void };
+
+export default function TransferForm({ wallets, row, onBack, onSaved, onDirty }: Props) {
+  const first = {
+    from: row?.moneyId ?? '', to: row?.toId ?? '', amount: row ? String(row.amount / 100) : '',
+    fee: row?.fee ? String(row.fee / 100) : '', date: row?.date ?? today(),
+  };
+  const [form, setForm] = useState(first);
   const [busy, setBusy] = useState(false);
+  const { from, to, amount, fee, date } = form;
+  const set = (key: keyof typeof first) => (v: string) => setForm(f => ({ ...f, [key]: v }));
+  const dirty = (Object.keys(first) as (keyof typeof first)[]).some(k => form[k] !== first[k]);
+  useEffect(() => { onDirty(dirty); }, [dirty]);
+
   const value = parseAmount(amount);
   const charge = parseAmount(fee) ?? 0;
   const feeOk = !!charge || /^[0০.]*$/.test(fee.trim());
@@ -25,31 +33,23 @@ export default function TransferForm({ wallets, row, onClose, onSaved }: { row: 
   };
 
   return (
-    <Modal animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={s.shade}>
-        <ScrollView style={s.sheet} contentContainerStyle={{ padding: 22, gap: 12 }} keyboardShouldPersistTaps="handled">
-          <Text style={s.title}>{row ? 'Edit transfer' : 'Move money'}</Text>
-          <TextInput autoFocus={!row} keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.big} />
-          <AccountDropdown label="From" accounts={wallets} value={from} onChange={setFrom} />
-          <AccountDropdown label="To" accounts={wallets} value={to} onChange={setTo} />
-          {!!from && from === to && <Text style={{ color: '#B3412E' }}>Choose two different accounts</Text>}
-          <Text style={s.label}>Charge (optional, e.g. cash-out fee)</Text>
-          <TextInput keyboardType="decimal-pad" value={fee} onChangeText={setFee} style={s.input} />
-          <DateStepper value={date} onChange={setDate} />
-          <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.title, { color: '#fff' }]}>Save</Text></Pressable>
-          <Pressable onPress={onClose} style={{ padding: 10, alignItems: 'center' }}><Text style={s.label}>Cancel</Text></Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Screen title={row ? 'Edit transfer' : 'Move money'} onBack={onBack}>
+      <TextInput keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={set('amount')} style={s.big} />
+      <AccountDropdown label="From" accounts={wallets} value={from} onChange={set('from')} />
+      <AccountDropdown label="To" accounts={wallets} value={to} onChange={set('to')} />
+      {!!from && from === to && <Text style={{ color: '#B3412E' }}>Choose two different accounts</Text>}
+      <Text style={s.label}>Charge (optional, e.g. cash-out fee)</Text>
+      <TextInput keyboardType="decimal-pad" value={fee} onChangeText={set('fee')} style={s.input} />
+      <DateStepper value={date} onChange={set('date')} />
+      <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={s.saveText}>Save</Text></Pressable>
+    </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  shade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
-  sheet: { maxHeight: '90%', flexGrow: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  title: { fontSize: 18, fontWeight: '700', color: '#14201E' },
   big: { fontSize: 40, fontWeight: '800', color: '#14201E' },
   label: { color: '#5B6B68' },
   input: { backgroundColor: '#F4F7F6', borderRadius: 12, padding: 14, fontSize: 17, color: '#14201E' },
   save: { backgroundColor: '#0F5C55', borderRadius: 16, padding: 16, alignItems: 'center' },
+  saveText: { fontSize: 18, fontWeight: '700', color: '#fff' },
 });
