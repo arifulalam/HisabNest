@@ -31,6 +31,10 @@ export default function TransferForm({ wallets, row, onBack, onSaved, onDirty }:
     try { await store.addTransfer(from, to, value, charge, date, row?.id); onSaved(); }
     catch (e) { setBusy(false); Alert.alert('Could not save', String(e)); }
   };
+  const remove = (id: string) => Alert.alert('Delete this transfer?', 'Both account balances will be updated.', [
+    { text: 'Keep' },
+    { text: 'Delete', style: 'destructive', onPress: () => { store.voidTxn(id).then(onSaved).catch(e => Alert.alert('Could not delete', String(e))); } },
+  ]);
 
   return (
     <Screen title={row ? 'Edit transfer' : 'Move money'} onBack={onBack}>
@@ -42,6 +46,7 @@ export default function TransferForm({ wallets, row, onBack, onSaved, onDirty }:
       <TextInput keyboardType="decimal-pad" value={fee} onChangeText={set('fee')} style={s.input} />
       <DateStepper value={date} onChange={set('date')} />
       <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={s.saveText}>Save</Text></Pressable>
+      {!!row && <Pressable onPress={() => remove(row.id)} style={{ alignItems: 'center', padding: 10 }}><Text style={{ color: '#B3412E', fontWeight: '700' }}>Delete transfer</Text></Pressable>}
     </Screen>
   );
 }

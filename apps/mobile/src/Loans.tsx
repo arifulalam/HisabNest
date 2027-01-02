@@ -5,7 +5,7 @@ import AccountDropdown from './AccountDropdown';
 import DateStepper, { today } from './DateStepper';
 import Screen from './Screen';
 import * as store from './db/store';
-import { LoanRow, loanHistory, saveLoan, saveNote } from './db/loans';
+import { LoanRow, loanHistory, saveLoan } from './db/loans';
 import { formatTaka, parseAmount } from './domain/ledger';
 import { guard, leave } from './guard';
 
@@ -34,19 +34,23 @@ export default function Loans({ wallets, onChanged, onBack }: { wallets: store.A
   const [wallet, setWallet] = useState(wallets[0]?.id ?? '');
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState('');
-  const [newNote, setNewNote] = useState('');
+  const [editing, setEditing] = useState<LoanRow | null>(null);
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', String(e));
   const refresh = async (id: string) => {
     setPeople(await loadPeople());
     setHistory(id ? await loanHistory(id) : []);
   };
-  const pick = (id: string) => { setPerson(id); setName(''); setEditing(''); refresh(id).catch(fail); };
+  const clear = () => { setEditing(null); setAmount(''); setNote(''); setName(''); setDate(today()); };
+  const pick = (id: string) => leave(() => { clear(); setPerson(id); refresh(id).catch(fail); });
+  const edit = (h: LoanRow) => leave(() => {
+    setEditing(h); setAmount(String(Math.abs(h.amount) / 100)); setNote(h.note ?? ''); setWallet(h.walletId); setDate(h.date);
+  });
 
-  // Anything typed but not saved triggers the discard warning.
-  const noteChanged = !!editing && newNote !== (history.find(h => h.id === editing)?.note ?? '');
-  const dirty = !!(amount.trim() || note.trim() || name.trim()) || noteChanged;
+  // Anything changed but not saved triggers the discard warning.
+  const dirty = editing
+    ? amount !== String(Math.abs(editing.amount) / 100) || note !== (editing.note ?? '') || wallet !== editing.walletId || date !== editing.date
+    : !!(amount.trim() || note.trim() || name.trim());
   useEffect(() => { guard.dirty = dirty; return () => { guard.dirty = false; }; }, [dirty]);
   useEffect(() => {
     refresh('').catch(fail);
@@ -60,16 +64,16 @@ export default function Loans({ wallets, onChanged, onBack }: { wallets: store.A
     if (!ready) return;
     setBusy(true);
     try {
-      await saveLoan(direction, person, name.trim(), wallet, value, date, note.trim());
-      setAmount(''); setNote(''); setName(''); setPerson('');
-      await onChanged(); await refresh('');
+      await saveLoan(direction, person, name.trim(), wallet, value, date, note.trim(), editing?.id);
+      clear();
+      if (!editing) setPerson('');
+      await onChanged(); await refresh(editing ? person : '');
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   };
-  const updateNote = () => saveNote(editing, newNote.trim()).then(() => { setEditing(''); return refresh(person); }).catch(fail);
-  const remove = (id: string) => Alert.alert('Remove this record?', 'Balances will be updated.', [
+  const remove = (id: string) => Alert.alert('Delete this record?', 'Balances will be updated.', [
     { text: 'Keep' },
-    { text: 'Remove', style: 'destructive', onPress: () => { store.voidTxn(id).then(onChanged).then(() => refresh(person)).catch(fail); } },
+    { text: 'Delete', style: 'destructive', onPress: () => { store.voidTxn(id).then(() => { clear(); return onChanged(); }).then(() => refresh(person)).catch(fail); } },
   ]);
 
   const toReceive = people.reduce((sum, p) => sum + Math.max(0, p.gave - p.received), 0);
@@ -86,36 +90,39 @@ export default function Loans({ wallets, onChanged, onBack }: { wallets: store.A
           <View style={s.line}><Text style={s.name}>{p.name}</Text><Text style={s.name}>{status(p.gave - p.received)}</Text></View>
           <Text style={s.label}>Gave {formatTaka(p.gave)} · Received {formatTaka(p.received)}</Text>
         </Pressable>))}
-      <TextInput placeholder="Or add a new person" value={name} onChangeText={v => { setName(v); setPerson(''); setHistory([]); }} style={s.input} />
+      {editing
+        ? <Text style={s.title}>Editing {chosen?.name}’s record</Text>
+        : <TextInput placeholder="Or add a new person" value={name} onChangeText={v => { setName(v); setPerson(''); setHistory([]); }} style={s.input} />}
       <TextInput keyboardType="decimal-pad" placeholder="৳ 0" value={amount} onChangeText={setAmount} style={s.big} />
       <TextInput placeholder="Note / reason (e.g. Medicine, Shop capital)" value={note} onChangeText={setNote} multiline style={s.input} />
       <AccountDropdown label="Money account used" accounts={wallets} value={wallet} onChange={setWallet} />
       <DateStepper value={date} onChange={setDate} />
+      {editing && <Text style={s.label}>Tap “I gave” or “I received” to save your changes.</Text>}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Pressable disabled={!ready} onPress={() => save('gave')} style={[s.action, { backgroundColor: '#F2B134' }, !ready && s.off]}><Text style={s.title}>I gave</Text></Pressable>
-        <Pressable disabled={!ready} onPress={() => save('received')} style={[s.action, { backgroundColor: '#0F5C55' }, !ready && s.off]}><Text style={[s.title, { color: '#fff' }]}>I received</Text></Pressable>
+        <Pressable disabled={!ready} onPress={() => save('gave')} style={[s.action, { backgroundColor: '#F2B134' }, !ready && s.off]}><Text style={s.title}>I gave{editing && editing.amount > 0 ? ' ✓' : ''}</Text></Pressable>
+        <Pressable disabled={!ready} onPress={() => save('received')} style={[s.action, { backgroundColor: '#0F5C55' }, !ready && s.off]}><Text style={[s.title, { color: '#fff' }]}>I received{editing && editing.amount < 0 ? ' ✓' : ''}</Text></Pressable>
       </View>
+      {editing && <View style={s.line}>
+        <Pressable onPress={() => remove(editing.id)} style={{ padding: 10 }}><Text style={{ color: '#B3412E', fontWeight: '700' }}>Delete record</Text></Pressable>
+        <Pressable onPress={() => leave(clear)} style={{ padding: 10 }}><Text style={s.label}>Cancel editing</Text></Pressable>
+      </View>}
       {!ready && !busy && <Text style={s.label}>Person, amount and note are needed.</Text>}
       {history.map(h => {
         const after = running;
         running -= h.amount;
         return (
-          <Pressable key={h.id} onPress={() => { setEditing(h.id); setNewNote(h.note ?? ''); }} onLongPress={() => remove(h.id)} style={s.row}>
+          <Pressable key={h.id} onPress={() => edit(h)} style={s.row}>
             <View style={s.line}><Text style={s.name}>{h.amount > 0 ? 'Gave' : 'Received'} {formatTaka(Math.abs(h.amount))}</Text><Text style={s.label}>{status(after)}</Text></View>
             <Text style={s.label}>{h.date} · {h.wallet}</Text>
-            {editing === h.id ? <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput autoFocus value={newNote} onChangeText={setNewNote} style={[s.input, { flex: 1 }]} />
-              <Pressable onPress={updateNote} style={{ justifyContent: 'center' }}><Text style={s.link}>Save</Text></Pressable>
-            </View> : <Text style={{ color: '#14201E' }}>{h.note || 'No note yet'}</Text>}
+            <Text style={{ color: '#14201E' }}>{h.note || 'No note yet'}</Text>
           </Pressable>);
       })}
-      {history.length > 0 && <Text style={s.label}>Tap a record to change its note. Long-press to remove it.</Text>}
+      {history.length > 0 && <Text style={s.label}>Tap a record to edit or delete it.</Text>}
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  link: { fontSize: 17, fontWeight: '700', color: '#0F5C55' },
   title: { fontSize: 18, fontWeight: '700', color: '#14201E' },
   big: { fontSize: 36, fontWeight: '800', color: '#14201E' },
   label: { color: '#5B6B68' },
