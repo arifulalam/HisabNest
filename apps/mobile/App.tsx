@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, FlatList, KeyboardAvoidingView, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AccountForm from './src/AccountForm';
 import EntryForm from './src/EntryForm';
@@ -12,14 +12,14 @@ import { recent } from './src/db/items';
 import { formatTaka } from './src/domain/ledger';
 
 const C = { teal: '#0F5C55', gold: '#F2B134', bg: '#F4F7F6', ink: '#14201E', soft: '#5B6B68', red: '#B3412E' };
-type Place = 'home' | 'transfer' | 'menu';
+type Kind = 'expense' | 'income';
+type Place = 'home' | 'transfer' | 'menu' | Kind;
 
 function Home() {
   const [accounts, setAccounts] = useState<store.Account[]>([]);
   const [rows, setRows] = useState<store.Row[]>([]);
-  const [entry, setEntry] = useState<{ kind: 'expense' | 'income'; row: store.Row | null } | null>(null);
   const [place, setPlace] = useState<Place>('home');
-  const [moving, setMoving] = useState<store.Row | null>(null);
+  const [opened, setOpened] = useState<store.Row | null>(null); // the entry being edited
   const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
   const list = useRef<FlatList<store.Row>>(null);
   const dirty = useRef(false); // true while the open screen has unsaved changes
@@ -28,7 +28,7 @@ function Home() {
   const load = async () => { setAccounts(await store.accounts()); setRows(await recent()); };
   useEffect(() => { store.open().then(load).catch(fail); }, []);
 
-  const show = (next: Place, row: store.Row | null = null) => { dirty.current = false; setMoving(row); setPlace(next); };
+  const show = (next: Place, row: store.Row | null = null) => { dirty.current = false; setOpened(row); setPlace(next); };
   /** Leaves the open screen, asking first if something would be lost. */
   const go = (next: Place, row: store.Row | null = null) => {
     if (!dirty.current) return show(next, row);
@@ -47,15 +47,13 @@ function Home() {
     });
     return () => sub.remove();
   }, [place]);
-  const done = () => { setEntry(null); setEditing(null); show('home'); load().catch(fail); };
+  const done = () => { setEditing(null); show('home'); load().catch(fail); };
+  const setDirty = (d: boolean) => { dirty.current = d; };
 
   const wallets = accounts.filter(a => a.class === 'asset');
   const total = wallets.reduce((s, a) => s + a.balance, 0);
 
-  const edit = (r: store.Row) => {
-    if (r.type === 'transfer') go('transfer', r);
-    else setEntry({ kind: r.type, row: r });
-  };
+  const edit = (r: store.Row) => go(r.type, r);
   const remove = (id: string) => Alert.alert('Remove this entry?', 'Balances will be updated.', [
     { text: 'Keep' },
     { text: 'Remove', style: 'destructive', onPress: () => { store.voidTxn(id).then(done).catch(fail); } },
@@ -64,8 +62,10 @@ function Home() {
   return (
     <SafeAreaView style={s.screen}>
       <StatusBar barStyle="dark-content" />
-      <View style={{ flex: 1 }}>
-        {place === 'transfer' ? <TransferForm key={moving?.id ?? 'new'} wallets={wallets} row={moving} onBack={() => go('home')} onSaved={done} onDirty={d => { dirty.current = d; }} />
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        {place === 'transfer' ? <TransferForm key={opened?.id ?? 'new'} wallets={wallets} row={opened} onBack={() => go('home')} onSaved={done} onDirty={setDirty} />
+          : place === 'expense' || place === 'income' ? <EntryForm key={opened?.id ?? place} kind={place} row={opened} accounts={accounts} onNewCategory={load}
+            onBack={() => go('home')} onSaved={done} onRemove={remove} onDirty={setDirty} />
           : place === 'menu' ? <Extras wallets={wallets} onChanged={load} onBack={() => go('home')} />
           : <>
             <FlatList
@@ -98,11 +98,11 @@ function Home() {
                 </Pressable>)}
             />
             <View style={s.bar}>
-              <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => setEntry({ kind: 'expense', row: null })}><Text style={s.h}>− Money out</Text></Pressable>
-              <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => setEntry({ kind: 'income', row: null })}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
+              <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => go('expense')}><Text style={s.h}>− Money out</Text></Pressable>
+              <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => go('income')}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
             </View>
           </>}
-      </View>
+      </KeyboardAvoidingView>
       <View style={s.nav}>
         <Tab icon="🏠" label="Home" active={place === 'home'} onPress={() => place === 'home' ? list.current?.scrollToOffset({ offset: 0 }) : go('home')} />
         <Tab icon="⇄" label="Transfer" active={place === 'transfer'} onPress={() => tab('transfer')} />
@@ -110,8 +110,6 @@ function Home() {
         <Tab icon="☰" label="Menu" active={place === 'menu'} onPress={() => tab('menu')} />
       </View>
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={done} />}
-      {entry && <EntryForm kind={entry.kind} row={entry.row} accounts={accounts} onNewCategory={load}
-        onClose={() => setEntry(null)} onSaved={done} onRemove={remove} />}
     </SafeAreaView>
   );
 }
