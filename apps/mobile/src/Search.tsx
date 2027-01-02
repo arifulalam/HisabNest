@@ -19,7 +19,11 @@ export default function Search() {
   const show = async () => {
     try {
       const db = await SQLite.openDatabaseAsync('hisabnest.db');
-      setRows(mergeRows(await db.getAllAsync<Found>(RECENT_SQL.replace('LIMIT 100', ''))));
+      const tags = await db.getAllAsync<{ txnId: string; name: string }>(
+        'SELECT x.txn_id AS txnId, g.name FROM txn_tag x JOIN tag g ON g.id=x.tag_id');
+      const found = mergeRows(await db.getAllAsync<Found>(RECENT_SQL.replace('LIMIT 100', '')));
+      // Tags are shown beside the category, so searching "#eid" or "eid" finds them.
+      setRows(found.map(r => ({ ...r, category: [r.category, ...tags.filter(t => t.txnId === r.id).map(t => '#' + t.name)].join(' ') })));
       setItems(await db.getAllAsync<FoundItem>(
         'SELECT txn_id AS txnId, description AS name, quantity_milli AS qtyMilli, unit, total_minor AS total FROM txn_line WHERE description IS NOT NULL'));
       setQuery(''); setType('all'); setOpen(true);
@@ -32,7 +36,7 @@ export default function Search() {
     <SearchButton onPress={show} />
     {open && <Modal animationType="slide" onRequestClose={() => setOpen(false)}>
       <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 48, gap: 12 }} keyboardShouldPersistTaps="handled">
-        <TextInput autoFocus placeholder="Item, category, account, date or amount" value={query} onChangeText={setQuery} style={s.input} />
+        <TextInput autoFocus placeholder="Item, tag, category, account, date or amount" value={query} onChangeText={setQuery} style={s.input} />
         <View style={s.wrap}>{TYPES.map(([value, label]) => (
           <Pressable key={value} onPress={() => setType(value)} style={[s.chip, type === value && s.on]}>
             <Text style={{ color: type === value ? '#fff' : '#14201E' }}>{label}</Text>
@@ -41,7 +45,7 @@ export default function Search() {
         <Text style={s.soft}>{results.length} found{type !== 'all' && results.length ? `, total ${formatTaka(total)}` : ''}</Text>
         {results.slice(0, 100).map(({ row, hits }) => (
           <View key={row.id} style={s.row}>
-            <View style={s.line}><Text style={s.title}>{row.category}</Text><Text style={s.title}>{formatTaka(row.amount)}</Text></View>
+            <View style={s.line}><Text style={[s.title, { flex: 1 }]}>{row.category}</Text><Text style={s.title}>{formatTaka(row.amount)}</Text></View>
             <Text style={s.soft}>{row.account}, {row.date}</Text>
             {hits.map((h, i) => (
               <Text key={i} style={s.hit}>{h.name}{h.qtyMilli ? `, ${h.qtyMilli / 1000} ${h.unit}` : ''}: {formatTaka(h.total)}</Text>))}

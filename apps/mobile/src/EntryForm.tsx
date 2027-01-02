@@ -3,9 +3,10 @@ import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, 
 import AddCategory from './AddCategory';
 import DateStepper, { today } from './DateStepper';
 import * as store from './db/store';
-import { loadItems, saveEntry } from './db/items';
+import { loadItems, loadTags, saveEntry } from './db/items';
 import { Item, itemsTotal } from './domain/items';
 import { formatTaka, parseAmount } from './domain/ledger';
+import { parseTags } from './domain/tags';
 
 const UNITS = ['kg', 'g', 'litre', 'pcs', 'dozen', 'bottle', 'can', 'packet'];
 
@@ -26,17 +27,29 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
   const [qty, setQty] = useState('');
   const [unit, setUnit] = useState(0);
   const [price, setPrice] = useState('');
+  const [tags, setTags] = useState('');
+  const [known, setKnown] = useState<string[]>([]);
   const [busy, setBusy] = useState(!!row);
 
   useEffect(() => {
-    if (!row) return;
-    loadItems(row.id).then(list => { setItems(list); setItemizing(list.length > 0); setBusy(false); })
-      .catch(e => Alert.alert('Could not load items', String(e)));
+    const start = async () => {
+      const t = await loadTags(row?.id);
+      setKnown(t.all);
+      if (!row) return;
+      setTags(t.mine.join(', '));
+      const list = await loadItems(row.id);
+      setItems(list); setItemizing(list.length > 0); setBusy(false);
+    };
+    start().catch(e => Alert.alert('Could not load the entry', String(e)));
   }, []);
 
   const total = items.length ? itemsTotal(items) : parseAmount(amount);
   const pending = !!(name.trim() || qty.trim() || price.trim());
   const ready = !!total && !!money && !!category && !pending && !busy;
+  const chosenTags = parseTags(tags);
+  const hasTag = (tag: string) => chosenTags.some(t => t.toLowerCase() === tag.toLowerCase());
+  const toggleTag = (tag: string) => setTags(
+    (hasTag(tag) ? chosenTags.filter(t => t.toLowerCase() !== tag.toLowerCase()) : [...chosenTags, tag]).join(', '));
 
   const addItem = () => {
     const cost = parseAmount(price);
@@ -48,7 +61,7 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
   const save = async () => {
     if (!ready) return;
     setBusy(true);
-    try { await saveEntry(kind, money, category, total, items, date, row?.id); onSaved(); }
+    try { await saveEntry(kind, money, category, total, items, date, chosenTags, row?.id); onSaved(); }
     catch (e) { setBusy(false); Alert.alert('Could not save', String(e)); }
   };
 
@@ -90,6 +103,12 @@ export default function EntryForm({ kind, row, accounts, onNewCategory, onClose,
           {chips(accounts.filter(a => a.class === kind), category, setCategory)}
           <AddCategory kind={kind} onAdded={id => onNewCategory().then(() => setCategory(id))} />
           <DateStepper value={date} onChange={setDate} />
+          <TextInput placeholder="Tags (optional): Eid, Office trip" value={tags} onChangeText={setTags} style={s.input} />
+          {known.length > 0 && <View style={s.wrap}>{known.map(tag => (
+            <Pressable key={tag} onPress={() => toggleTag(tag)} style={[s.chip, hasTag(tag) && s.on]}>
+              <Text style={{ color: hasTag(tag) ? '#fff' : '#14201E' }}>#{tag}</Text>
+            </Pressable>))}
+          </View>}
           {!!row && <Pressable onPress={() => onRemove(row.id)} style={{ alignItems: 'center' }}><Text style={s.red}>Remove this entry</Text></Pressable>}
           {pending && <Text style={s.red}>Tap “+ Add item” to include what you typed.</Text>}
           <Pressable disabled={!ready} onPress={save} style={[s.save, !ready && { opacity: 0.4 }]}><Text style={[s.title, { color: '#fff' }]}>Save</Text></Pressable>
