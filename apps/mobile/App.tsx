@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AccountForm from './src/AccountForm';
 import EntryForm from './src/EntryForm';
 import Extras from './src/Extras';
+import Search from './src/Search';
+import Tab from './src/Tab';
 import TransferForm from './src/TransferForm';
 import * as store from './src/db/store';
 import { recent } from './src/db/items';
@@ -17,6 +19,7 @@ function Home() {
   const [entry, setEntry] = useState<{ kind: 'expense' | 'income'; row: store.Row | null } | null>(null);
   const [moving, setMoving] = useState<store.Row | 'new' | null>(null);
   const [editing, setEditing] = useState<store.Account | 'new' | null>(null);
+  const list = useRef<FlatList<store.Row>>(null);
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', String(e));
   const load = async () => { setAccounts(await store.accounts()); setRows(await recent()); };
@@ -39,6 +42,7 @@ function Home() {
     <SafeAreaView style={s.screen}>
       <StatusBar barStyle="dark-content" />
       <FlatList
+        ref={list}
         data={rows}
         keyExtractor={r => r.id}
         contentContainerStyle={{ padding: 20, gap: 10 }}
@@ -57,8 +61,6 @@ function Home() {
               </Pressable>))}
             <Pressable onPress={() => setEditing('new')} style={{ paddingTop: 10 }}><Text style={{ color: C.gold, fontWeight: '700' }}>+ Add account</Text></Pressable>
           </View>
-          <Pressable onPress={() => setMoving('new')} style={[s.row, { alignItems: 'center' }]}><Text style={[s.h, { color: C.teal }]}>⇄ Move between accounts</Text></Pressable>
-          <Extras wallets={wallets} onChanged={load} />
           <Text style={s.h}>Recent</Text>
         </View>}
         ListEmptyComponent={<Text style={{ color: C.soft }}>Nothing yet. Tap “Money out” to add your first expense.</Text>}
@@ -71,6 +73,12 @@ function Home() {
       <View style={s.bar}>
         <Pressable style={[s.btn, { backgroundColor: C.gold }]} onPress={() => setEntry({ kind: 'expense', row: null })}><Text style={s.h}>− Money out</Text></Pressable>
         <Pressable style={[s.btn, { backgroundColor: C.teal }]} onPress={() => setEntry({ kind: 'income', row: null })}><Text style={[s.h, { color: '#fff' }]}>+ Money in</Text></Pressable>
+      </View>
+      <View style={s.nav}>
+        <Tab icon="🏠" label="Home" active onPress={() => list.current?.scrollToOffset({ offset: 0 })} />
+        <Tab icon="⇄" label="Transfer" onPress={() => setMoving('new')} />
+        <Search />
+        <Extras wallets={wallets} onChanged={load} />
       </View>
       {editing && <AccountForm account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={done} />}
       {moving && <TransferForm wallets={wallets} row={moving === 'new' ? null : moving} onClose={() => setMoving(null)} onSaved={done} />}
@@ -90,7 +98,8 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   h: { fontSize: 17, fontWeight: '700', color: C.ink },
   row: { backgroundColor: '#fff', borderRadius: 16, padding: 16 },
-  bar: { flexDirection: 'row', gap: 12, padding: 16, paddingBottom: 12 },
-  btn: { flex: 1, borderRadius: 16, padding: 18, alignItems: 'center' },
+  bar: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  btn: { flex: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
+  nav: { flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderColor: '#E1E8E6' },
 });
 export default function App() { return <SafeAreaProvider><Home /></SafeAreaProvider>; }

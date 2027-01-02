@@ -1,14 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import Tab from './Tab';
 
-/** The home-screen button that opens search. */
+/** The bottom-bar item that opens search. */
 export default function SearchButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={s.button}>
-      <Text style={s.link}>🔍 Search</Text>
-    </Pressable>);
+  return <Tab icon="🔍" label="Search" onPress={onPress} />;
 }
-
-const s = StyleSheet.create({
-  button: { backgroundColor: '#fff', borderRadius: 16, padding: 16, alignItems: 'center' },
-  link: { fontSize: 17, fontWeight: '700', color: '#0F5C55' },
-});
