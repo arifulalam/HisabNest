@@ -11,3 +11,6 @@ export function mergeRows<T extends { id: string; amount: number }>(rows: T[]): 
   }
   return [...byId.values()];
 }
+
+/** Limit after merging, so an entry is never cut off part-way through its items. */
+export const latestEntries = <T extends { id: string; amount: number }>(rows: T[], count: number) => mergeRows(rows).slice(0, count);

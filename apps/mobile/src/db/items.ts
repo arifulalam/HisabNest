@@ -1,11 +1,16 @@
 import * as SQLite from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 import * as store from './store';
-import { Item, itemsTotal, mergeRows } from '../domain/items';
+import { RECENT_SQL } from './schema';
+import { Item, itemsTotal, latestEntries } from '../domain/items';
 
 const connect = () => SQLite.openDatabaseAsync('hisabnest.db');
 
-export const recent = async () => mergeRows(await store.recent());
+export async function recent() {
+  const db = await connect();
+  const rows = await db.getAllAsync<store.Row>(RECENT_SQL.replace('LIMIT 100', ''));
+  return latestEntries(rows, 100);
+}
 
 export async function loadItems(txnId: string) {
   const db = await connect();
