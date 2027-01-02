@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SQLite from 'expo-sqlite';
+import SearchButton from './SearchButton';
 import { RECENT_SQL } from './db/schema';
 import { mergeRows } from './domain/items';
 import { formatTaka } from './domain/ledger';
@@ -28,7 +29,7 @@ export default function Search() {
   const total = results.reduce((sum, r) => sum + r.row.amount, 0);
 
   return (<>
-    <Pressable onPress={show} style={s.button}><Text style={s.link}>\ud83d\udd0d Search</Text></Pressable>
+    <SearchButton onPress={show} />
     {open && <Modal animationType="slide" onRequestClose={() => setOpen(false)}>
       <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 48, gap: 12 }} keyboardShouldPersistTaps="handled">
         <TextInput autoFocus placeholder="Item, category, account, date or amount" value={query} onChangeText={setQuery} style={s.input} />
@@ -37,23 +38,22 @@ export default function Search() {
             <Text style={{ color: type === value ? '#fff' : '#14201E' }}>{label}</Text>
           </Pressable>))}
         </View>
-        <Text style={s.soft}>{results.length} found{type !== 'all' && results.length ? ` \u00b7 entries total ${formatTaka(total)}` : ''}</Text>
+        <Text style={s.soft}>{results.length} found{type !== 'all' && results.length ? `, total ${formatTaka(total)}` : ''}</Text>
         {results.slice(0, 100).map(({ row, hits }) => (
           <View key={row.id} style={s.row}>
             <View style={s.line}><Text style={s.title}>{row.category}</Text><Text style={s.title}>{formatTaka(row.amount)}</Text></View>
-            <Text style={s.soft}>{row.account} \u00b7 {row.date}</Text>
+            <Text style={s.soft}>{row.account}, {row.date}</Text>
             {hits.map((h, i) => (
-              <Text key={i} style={s.hit}>{h.name}{h.qtyMilli ? ` \u00b7 ${h.qtyMilli / 1000} ${h.unit}` : ''} \u00b7 {formatTaka(h.total)}</Text>))}
+              <Text key={i} style={s.hit}>{h.name}{h.qtyMilli ? `, ${h.qtyMilli / 1000} ${h.unit}` : ''}: {formatTaka(h.total)}</Text>))}
           </View>))}
-        <Pressable onPress={() => setOpen(false)} style={{ padding: 16, alignItems: 'center' }}><Text style={s.link}>Close</Text></Pressable>
+        <Pressable onPress={() => setOpen(false)} style={{ padding: 16, alignItems: 'center' }}><Text style={s.close}>Close</Text></Pressable>
       </ScrollView>
     </Modal>}
   </>);
 }
 
 const s = StyleSheet.create({
-  button: { backgroundColor: '#fff', borderRadius: 16, padding: 16, alignItems: 'center' },
-  link: { fontSize: 17, fontWeight: '700', color: '#0F5C55' },
+  close: { fontSize: 17, fontWeight: '700', color: '#0F5C55' },
   input: { backgroundColor: '#F4F7F6', borderRadius: 12, padding: 14, fontSize: 16, color: '#14201E' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 99, backgroundColor: '#F4F7F6' },
