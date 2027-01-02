@@ -18,7 +18,7 @@ export default function Extras({ wallets, onChanged }: { wallets: store.Account[
 
   return (<>
     <Pressable onPress={show} style={{ alignSelf: 'flex-end', paddingVertical: 4 }}>
-      <Text style={{ color: '#0F5C55', fontWeight: '700', fontSize: 17 }}>\u2630 Menu</Text>
+      <Text style={{ color: '#0F5C55', fontWeight: '700', fontSize: 17 }}>☰ Menu</Text>
     </Pressable>
     {open && <Modal transparent onRequestClose={close}>
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#0007' }}>

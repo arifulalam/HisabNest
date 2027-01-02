@@ -23,15 +23,15 @@ export default function DateStepper({ value, onChange }: { value: string; onChan
 
   return (<>
     <Pressable onPress={open} style={{ backgroundColor: '#F4F7F6', borderRadius: 12, padding: 14 }}>
-      <Text style={{ fontSize: 16, color: '#14201E' }}>\ud83d\udcc5 {value === today() ? 'Today, ' : ''}{readable(value)}</Text>
+      <Text style={{ fontSize: 16, color: '#14201E' }}>📅 {value === today() ? 'Today, ' : ''}{readable(value)}</Text>
     </Pressable>
     {shown && <Modal transparent animationType="fade" onRequestClose={() => setShown(null)}>
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: '#0007', padding: 20 }}>
         <View style={{ backgroundColor: '#fff', borderRadius: 20, padding: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            {arrow('\u00ab', -12)}{arrow('\u2039', -1)}
+            {arrow('«', -12)}{arrow('‹', -1)}
             <Text style={{ fontWeight: '700', color: '#14201E' }}>{MONTHS[shown.getMonth()]} {shown.getFullYear()}</Text>
-            {arrow('\u203a', 1)}{arrow('\u00bb', 12)}
+            {arrow('›', 1)}{arrow('»', 12)}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => <Text key={d} style={{ width: '14.28%', textAlign: 'center', color: '#5B6B68', paddingVertical: 6 }}>{d}</Text>)}

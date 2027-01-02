@@ -29,7 +29,7 @@ export default function Statement({ wallets }: { wallets: store.Account[] }) {
     <View style={s.line}><Text style={s.soft}>{label}</Text><Text style={s.white}>{formatTaka(value)}</Text></View>);
 
   return (<>
-    <Pressable onPress={show} style={s.button}><Text style={s.link}>\ud83d\udcd2 Account statement</Text></Pressable>
+    <Pressable onPress={show} style={s.button}><Text style={s.link}>📒 Account statement</Text></Pressable>
     {open && <Modal animationType="slide" onRequestClose={() => setOpen(false)}>
       <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 48, gap: 12 }}>
         <AccountDropdown label="Account" accounts={wallets} value={account} onChange={load} />
@@ -45,7 +45,7 @@ export default function Statement({ wallets }: { wallets: store.Account[] }) {
           <View key={row.id} style={s.row}>
             <View style={s.line}>
               <Text style={{ fontWeight: '700', flex: 1 }}>{row.type === 'opening' ? 'Starting balance' : row.other}</Text>
-              <Text style={{ fontWeight: '700', color: row.amount > 0 ? '#0F5C55' : '#B3412E' }}>{row.amount > 0 ? '+' : '\u2212'}{formatTaka(Math.abs(row.amount))}</Text>
+              <Text style={{ fontWeight: '700', color: row.amount > 0 ? '#0F5C55' : '#B3412E' }}>{row.amount > 0 ? '+' : '−'}{formatTaka(Math.abs(row.amount))}</Text>
             </View>
             <Text style={{ color: '#5B6B68' }}>{row.date}{row.note ? `, ${row.note}` : ''}</Text>
           </View>))}
