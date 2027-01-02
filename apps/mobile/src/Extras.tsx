@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, Text } from 'react-native';
 import Backup from './Backup';
 import Budgets from './Budgets';
 import Loans from './Loans';
@@ -8,19 +8,36 @@ import Reports from './Reports';
 import Screen from './Screen';
 import Statement from './Statement';
 import * as store from './db/store';
+import { leave } from './guard';
 
-/** The menu screen. New tools are added here. */
+type Page = 'menu' | 'statement' | 'loans' | 'reports' | 'budgets';
+
+/** The menu screen and the screens opened from it. New tools are added here. */
 export default function Extras({ wallets, onChanged, onBack }: { wallets: store.Account[]; onChanged: () => Promise<void>; onBack: () => void }) {
-  const [loans, setLoans] = useState(false);
-  if (loans) return <Loans wallets={wallets} onChanged={onChanged} onBack={() => setLoans(false)} />;
+  const [page, setPage] = useState<Page>('menu');
+  const back = () => setPage('menu');
+  // The phone's back button returns from a tool to the menu.
+  useEffect(() => {
+    if (page === 'menu') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { leave(back); return true; });
+    return () => sub.remove();
+  }, [page]);
+
+  if (page === 'statement') return <Statement wallets={wallets} onBack={back} />;
+  if (page === 'loans') return <Loans wallets={wallets} onChanged={onChanged} onBack={back} />;
+  if (page === 'reports') return <Reports onBack={back} />;
+  if (page === 'budgets') return <Budgets onBack={back} />;
+
+  const link = (to: Page, label: string) => (
+    <Pressable onPress={() => setPage(to)} style={{ backgroundColor: '#F4F7F6', borderRadius: 16, padding: 16, alignItems: 'center' }}>
+      <Text style={{ fontSize: 17, fontWeight: '700', color: '#0F5C55' }}>{label}</Text>
+    </Pressable>);
   return (
     <Screen title="Menu" onBack={onBack}>
-      <Statement wallets={wallets} />
-      <Pressable onPress={() => setLoans(true)} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 16, alignItems: 'center' }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: '#0F5C55' }}>{'🤝 Lend and borrow'}</Text>
-      </Pressable>
-      <Reports />
-      <Budgets />
+      {link('statement', '📒 Account statement')}
+      {link('loans', '🤝 Lend and borrow')}
+      {link('reports', '📊 Monthly report')}
+      {link('budgets', '🎯 Budgets')}
       <Backup onChanged={onChanged} />
       <LockToggle />
     </Screen>);
